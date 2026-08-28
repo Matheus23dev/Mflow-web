@@ -265,7 +265,7 @@ export async function createLoanDocumentPdf(loan: Loan) {
           ["Valor mensal atual", money(loan.monthlyInterestAmount)],
           ["Dia de vencimento", `Dia ${loan.monthlyDueDay}`],
         ] as Array<[string, string]>)),
-    ["Multa diária por atraso", `${money(loan.lateFeePerDay)} por dia`],
+    ["Multa por atraso", `${money(loan.lateFeePerDay)} por dia`],
   ];
   const conditionColumns = conditions.length > 6 ? 4 : 3;
   const conditionWidth = (usable - gap * (conditionColumns - 1)) / conditionColumns;
