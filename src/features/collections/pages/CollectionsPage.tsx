@@ -118,7 +118,9 @@ export function PaymentModal({
     if (!loan) return [];
     return (
       paymentType === "INSTALLMENT" ? loan.installments : loan.monthlyCharges
-    ).filter((charge) => charge.status !== "PAID");
+    ).filter(
+      (charge) => !["PAID", "REFINANCED"].includes(charge.status),
+    );
   }, [loan, paymentType]);
 
   const selectedCharge = useMemo(

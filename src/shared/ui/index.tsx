@@ -388,6 +388,7 @@ const statusLabels: Record<LoanStatus | ChargeStatus, string> = {
   CANCELLED: "Cancelado",
   PENDING: "Pendente",
   PARTIAL: "Parcial",
+  REFINANCED: "Renovada",
 };
 
 export function StatusBadge({ status }: { status: LoanStatus | ChargeStatus }) {
@@ -397,6 +398,7 @@ export function StatusBadge({ status }: { status: LoanStatus | ChargeStatus }) {
     OVERDUE: "bg-rose-50 text-rose-700",
     PENDING: "bg-amber-50 text-amber-700",
     PARTIAL: "bg-blue-50 text-blue-700",
+    REFINANCED: "bg-violet-50 text-violet-700",
     RENEWED: "bg-violet-50 text-violet-700",
     CANCELLED: "bg-slate-100 text-slate-600",
   } as const;

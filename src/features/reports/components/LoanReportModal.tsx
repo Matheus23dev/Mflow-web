@@ -34,6 +34,7 @@ const chargeStatus = {
   OVERDUE: "Em atraso",
   PAID: "Pago",
   PARTIAL: "Parcial",
+  REFINANCED: "Renovada",
 } as const;
 
 const frequency = {
@@ -50,6 +51,7 @@ const chargeTone = {
   OVERDUE: "bg-rose-50 text-rose-700",
   PAID: "bg-emerald-50 text-emerald-700",
   PARTIAL: "bg-blue-50 text-blue-700",
+  REFINANCED: "bg-violet-50 text-violet-700",
 } as const;
 
 function whatsappPhone(phone: string) {
@@ -87,13 +89,17 @@ function reportText(loan: Loan) {
       );
       const paidWith =
         values.paid > 0
-          ? ` · ${charge.status === "PARTIAL" ? "Parcial" : "Pago"} via ${paymentMethod || "forma não informada"}`
+          ? ` · ${charge.status === "REFINANCED" ? "Recebido antes da renovação" : charge.status === "PARTIAL" ? "Parcial" : "Pago"} via ${paymentMethod || "forma não informada"}`
+          : "";
+      const renewed =
+        charge.status === "REFINANCED"
+          ? " · saldo incorporado ao novo empréstimo"
           : "";
       const lateFee =
         values.lateFee > 0
           ? ` (inclui ${money(values.lateFee)} de juros por ${values.overdue} ${values.overdue === 1 ? "dia" : "dias"})`
           : "";
-      return `${label}: ${money(values.updatedAmount)} em ${date(charge.dueDate)} — ${chargeStatus[charge.status]}${paidWith}${lateFee}`;
+      return `${label}: ${money(values.updatedAmount)} em ${date(charge.dueDate)} — ${chargeStatus[charge.status]}${paidWith}${renewed}${lateFee}`;
     }),
     ...(charges.length > 20
       ? [`... e mais ${charges.length - 20} cobranças no relatório completo.`]
@@ -389,8 +395,18 @@ export function LoanReportModal({
                     ) : null}
                     {values.paid > 0 ? (
                       <small className="mt-0.5 break-words text-[8.5px] font-semibold text-slate-500">
-                        {charge.status === "PARTIAL" ? "Parcial" : "Pago"} via{" "}
+                        {charge.status === "REFINANCED"
+                          ? "Recebido antes da renovação"
+                          : charge.status === "PARTIAL"
+                            ? "Parcial"
+                            : "Pago"}{" "}
+                        via{" "}
                         {paymentMethod || "forma não informada"}
+                      </small>
+                    ) : null}
+                    {charge.status === "REFINANCED" ? (
+                      <small className="mt-0.5 break-words text-[8.5px] font-semibold text-violet-600">
+                        Saldo incorporado ao novo empréstimo
                       </small>
                     ) : null}
                     {values.lateFee > 0 ? (

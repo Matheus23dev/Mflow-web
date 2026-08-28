@@ -118,7 +118,7 @@ function field(pdf: Pdf, x: number, y: number, width: number, label: string, val
   card(pdf, x, y, width, 22, C.soft);
   pdf.setFont("helvetica", "normal");
   textColor(pdf, C.muted);
-  pdf.setFontSize(8.5);
+  fit(pdf, label, width - 8, 8.5, 6.4);
   pdf.text(label, x + 4, y + 7.4);
   pdf.setFont("helvetica", "bold");
   textColor(pdf, C.text);
@@ -150,7 +150,7 @@ const loanStatus: Record<Loan["status"], string> = {
   ACTIVE: "Em dia", OVERDUE: "Em atraso", PAID: "Pago", RENEWED: "Renovado", CANCELLED: "Cancelado",
 };
 const chargeStatus: Record<Charge["status"], string> = {
-  PENDING: "Pendente", OVERDUE: "Em atraso", PAID: "Pago", PARTIAL: "Parcial",
+  PENDING: "Pendente", OVERDUE: "Em atraso", PAID: "Pago", PARTIAL: "Parcial", REFINANCED: "Renovada",
 };
 const frequency = { WEEKLY: "Semanal", BIWEEKLY: "Quinzenal", MONTHLY: "Mensal" } as const;
 
@@ -160,6 +160,7 @@ function chargeInfo(loan: Loan, charge: Charge) {
   const method = paymentMethodSummary(payments);
   const receipt = pixReceiptsForPayments(loan, payments).length > 0;
   const parts = [chargeStatus[charge.status]];
+  if (charge.status === "REFINANCED") parts.push("saldo incorporado ao novo empréstimo");
   if (method) parts.push(`via ${method}`);
   if (receipt) parts.push("comprovante Pix salvo");
   if (values.lateFee > 0) parts.push(`${money(values.lateFee)} de juros`);
@@ -168,8 +169,8 @@ function chargeInfo(loan: Loan, charge: Charge) {
 
 function chargeRow(pdf: Pdf, loan: Loan, charge: Charge, x: number, y: number, width: number) {
   const { values, details } = chargeInfo(loan, charge);
-  const color = charge.status === "PAID" ? C.green : charge.status === "OVERDUE" ? C.red : charge.status === "PARTIAL" ? C.purple : C.amber;
-  const soft = charge.status === "PAID" ? C.greenSoft : charge.status === "OVERDUE" ? C.redSoft : charge.status === "PARTIAL" ? C.purpleSoft : C.amberSoft;
+  const color = charge.status === "PAID" ? C.green : charge.status === "OVERDUE" ? C.red : ["PARTIAL", "REFINANCED"].includes(charge.status) ? C.purple : C.amber;
+  const soft = charge.status === "PAID" ? C.greenSoft : charge.status === "OVERDUE" ? C.redSoft : ["PARTIAL", "REFINANCED"].includes(charge.status) ? C.purpleSoft : C.amberSoft;
   card(pdf, x, y, width, 25);
   fill(pdf, soft);
   pdf.roundedRect(x + 3, y + 3, 19, 19, 2, 2, "F");
@@ -258,18 +259,18 @@ export async function createLoanDocumentPdf(loan: Loan) {
           ["Total contratado", money(loan.totalContracted)],
           ["Parcelas", `${loan.installmentCount} x ${money(loan.installmentAmount)}`],
           ["Frequência", frequency[loan.frequency || "WEEKLY"]],
-          ["Primeiro vencimento", date(loan.firstDueDate)],
         ] as Array<[string, string]>)
       : ([
           ["Juros mensais", loan.monthlyInterestRate ? `${Number(loan.monthlyInterestRate).toLocaleString("pt-BR")}%` : money(loan.monthlyInterestAmount)],
           ["Valor mensal atual", money(loan.monthlyInterestAmount)],
           ["Dia de vencimento", `Dia ${loan.monthlyDueDay}`],
-          ["Juros por atraso", `${money(loan.lateFeePerDay)} por dia`],
         ] as Array<[string, string]>)),
+    ["Multa diária por atraso", `${money(loan.lateFeePerDay)} por dia`],
   ];
-  const conditionWidth = (usable - gap * 2) / 3;
-  conditions.slice(0, 6).forEach(([label, value], index) => {
-    field(pdf, 12 + (index % 3) * (conditionWidth + gap), 113 + Math.floor(index / 3) * 25, conditionWidth, label, value);
+  const conditionColumns = conditions.length > 6 ? 4 : 3;
+  const conditionWidth = (usable - gap * (conditionColumns - 1)) / conditionColumns;
+  conditions.forEach(([label, value], index) => {
+    field(pdf, 12 + (index % conditionColumns) * (conditionWidth + gap), 113 + Math.floor(index / conditionColumns) * 25, conditionWidth, label, value);
   });
 
   if (loan.type === "WEEKLY") {

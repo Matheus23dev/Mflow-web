@@ -1396,7 +1396,9 @@ export function LoansPage({
                             <div className="flex min-w-0 flex-col">
                               <strong className="overflow-hidden text-xs text-ellipsis whitespace-nowrap">
                                 {money(
-                                  hasLateFee
+                                  charge.status === "REFINANCED"
+                                    ? values.outstanding
+                                    : hasLateFee
                                     ? values.updatedAmount
                                     : charge.amount || charge.interestAmount,
                                 )}
@@ -1406,10 +1408,17 @@ export function LoansPage({
                               </small>
                               {values.paid > 0 ? (
                                 <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-slate-500">
-                                  {charge.status === "PARTIAL"
-                                    ? "Parcial"
-                                    : "Pago"}{" "}
+                                  {charge.status === "REFINANCED"
+                                    ? "Recebido antes da renovação"
+                                    : charge.status === "PARTIAL"
+                                      ? "Parcial"
+                                      : "Pago"}{" "}
                                   via {paymentMethod || "forma não informada"}
+                                </small>
+                              ) : null}
+                              {charge.status === "REFINANCED" ? (
+                                <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-violet-600">
+                                  Saldo incorporado ao novo empréstimo
                                 </small>
                               ) : null}
                               {hasLateFee ? (

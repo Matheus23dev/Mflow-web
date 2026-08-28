@@ -22,7 +22,12 @@ export type Customer = {
 export type LoanType = "WEEKLY" | "MONTHLY_INTEREST";
 export type LoanStatus =
   "ACTIVE" | "OVERDUE" | "PAID" | "RENEWED" | "CANCELLED";
-export type ChargeStatus = "PENDING" | "PAID" | "OVERDUE" | "PARTIAL";
+export type ChargeStatus =
+  | "PENDING"
+  | "PAID"
+  | "OVERDUE"
+  | "PARTIAL"
+  | "REFINANCED";
 export type ReceiptKind = "LOAN_DISBURSEMENT" | "PAYMENT" | "RENEWAL";
 
 export type Receipt = {

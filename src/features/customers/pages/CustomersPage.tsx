@@ -33,6 +33,31 @@ function applyCpfMask(event: FormEvent<HTMLInputElement>) {
   event.currentTarget.value = formatCpf(event.currentTarget.value);
 }
 
+function customerLoanBalance(loan: Loan) {
+  if (!["ACTIVE", "OVERDUE"].includes(loan.status)) return 0;
+
+  if (loan.type === "WEEKLY") {
+    return loan.installments
+      .filter((item) => !["PAID", "REFINANCED"].includes(item.status))
+      .reduce(
+        (sum, item) =>
+          sum + Number(item.amount || 0) - Number(item.paidAmount),
+        0,
+      );
+  }
+
+  return (
+    Number(loan.principalBalance) +
+    loan.monthlyCharges
+      .filter((item) => !["PAID", "REFINANCED"].includes(item.status))
+      .reduce(
+        (sum, item) =>
+          sum + Number(item.interestAmount || 0) - Number(item.paidAmount),
+        0,
+      )
+  );
+}
+
 function CustomerDetailModal({ customerId, onClose, onReport, onEdit }: { customerId: string | null; onClose: () => void; onReport: (loan: Loan) => void; onEdit: (customer: CustomerDetails) => void }) {
   const [customer, setCustomer] = useState<CustomerDetails | null>(null);
   const [error, setError] = useState("");
@@ -59,6 +84,48 @@ function CustomerDetailModal({ customerId, onClose, onReport, onEdit }: { custom
     }
   }
 
+  const activeLoans =
+    customer?.loans.filter((loan) =>
+      ["ACTIVE", "OVERDUE"].includes(loan.status),
+    ) || [];
+  const finishedLoans =
+    customer?.loans.filter(
+      (loan) => !["ACTIVE", "OVERDUE"].includes(loan.status),
+    ) || [];
+
+  function renderLoan(loan: Loan) {
+    const openBalance = customerLoanBalance(loan);
+
+    return (
+      <div
+        className="detail-loan-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-[#efedf2] px-[13px] py-3 min-[641px]:grid-cols-[minmax(150px,1fr)_minmax(90px,.5fr)_auto_auto] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div>strong]:text-[13px] [&>div>span]:mt-[3px] [&>div>span]:text-[10.5px] [&>div>span]:text-[#9995a1]"
+        key={loan.id}
+      >
+        <div>
+          <strong>
+            {loan.type === "WEEKLY" ? "Contrato parcelado" : "Juros mensal"}
+          </strong>
+          <span>Iniciado em {date(loan.loanDate)}</span>
+        </div>
+        <div>
+          <strong>{money(openBalance)}</strong>
+          <span>{["ACTIVE", "OVERDUE"].includes(loan.status) ? "a pagar" : "encerrado"}</span>
+        </div>
+        <span className="max-[640px]:hidden">
+          <StatusBadge status={loan.status} />
+        </span>
+        <Button
+          className="col-span-2 w-full min-[641px]:col-span-1 min-[641px]:min-h-[38px] min-[641px]:w-auto min-[641px]:px-[11px] min-[641px]:py-2"
+          variant="secondary"
+          loading={reportLoading === loan.id}
+          onClick={() => openReport(loan.id)}
+        >
+          <FileText size={16} /> Relatório
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <Modal open={Boolean(customerId)} onClose={onClose} title="Dados do cliente" description="Cadastro, indicadores e histórico de contratos." size="lg">
       {!customer && !error ? <LoadingState label="Carregando histórico" /> : null}
@@ -83,18 +150,33 @@ function CustomerDetailModal({ customerId, onClose, onReport, onEdit }: { custom
           <div><span>Pendências</span><strong>{customer.stats.overdueCount}</strong></div>
         </div>
         <div className="customer-detail-section overflow-hidden rounded-[10px] border border-[#e9e6ee]">
-          <div className="section-title flex items-center justify-between bg-[#f8f7fa] px-[13px] py-[11px]"><strong className="text-[13px]">Contratos</strong><span className="text-[10.5px] text-[#9a96a1]">{customer.stats.loanCount} no histórico</span></div>
-          {customer.loans.length ? customer.loans.slice(0, 8).map((loan) => {
-            const openBalance = loan.type === "WEEKLY"
-              ? loan.installments.reduce((sum, item) => sum + Number(item.amount || 0) - Number(item.paidAmount), 0)
-              : Number(loan.principalBalance) + loan.monthlyCharges.reduce((sum, item) => sum + Number(item.interestAmount || 0) - Number(item.paidAmount), 0);
-            return <div className="detail-loan-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-[#efedf2] px-[13px] py-3 min-[641px]:grid-cols-[minmax(150px,1fr)_minmax(90px,.5fr)_auto_auto] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div>strong]:text-[13px] [&>div>span]:mt-[3px] [&>div>span]:text-[10.5px] [&>div>span]:text-[#9995a1]" key={loan.id}>
-              <div><strong>{loan.type === "WEEKLY" ? "Contrato parcelado" : "Juros mensal"}</strong><span>Iniciado em {date(loan.loanDate)}</span></div>
-              <div><strong>{money(openBalance)}</strong><span>a pagar</span></div>
-              <span className="max-[640px]:hidden"><StatusBadge status={loan.status} /></span>
-              <Button className="col-span-2 w-full min-[641px]:col-span-1 min-[641px]:min-h-[38px] min-[641px]:w-auto min-[641px]:px-[11px] min-[641px]:py-2" variant="secondary" loading={reportLoading === loan.id} onClick={() => openReport(loan.id)}><FileText size={16} /> Relatório</Button>
-            </div>;
-          }) : <p className="detail-empty m-0 p-5 text-center text-[11px] text-[#9995a1]">Nenhum contrato registrado.</p>}
+          <div className="section-title flex items-center justify-between bg-[#f8f7fa] px-[13px] py-[11px]">
+            <strong className="text-[13px]">Contratos ativos</strong>
+            <span className="text-[10.5px] text-[#9a96a1]">
+              {activeLoans.length} em andamento
+            </span>
+          </div>
+          {activeLoans.length ? (
+            activeLoans.map(renderLoan)
+          ) : (
+            <p className="detail-empty m-0 border-t border-[#efedf2] p-5 text-center text-[11px] text-[#9995a1]">
+              Nenhum contrato ativo.
+            </p>
+          )}
+
+          <div className="section-title flex items-center justify-between border-t border-[#e3dff0] bg-[#f8f7fa] px-[13px] py-[11px]">
+            <strong className="text-[13px]">Contratos finalizados</strong>
+            <span className="text-[10.5px] text-[#9a96a1]">
+              {finishedLoans.length} no histórico
+            </span>
+          </div>
+          {finishedLoans.length ? (
+            finishedLoans.map(renderLoan)
+          ) : (
+            <p className="detail-empty m-0 border-t border-[#efedf2] p-5 text-center text-[11px] text-[#9995a1]">
+              Nenhum contrato finalizado.
+            </p>
+          )}
         </div>
         {customer.notes ? <div className="customer-notes flex flex-col gap-[5px] rounded-[9px] bg-[#f7f5fb] px-[14px] py-3"><strong className="text-[11px]">Observações</strong><p className="m-0 text-[11px] leading-6 text-[#837e8b]">{customer.notes}</p></div> : null}
       </div> : null}
