@@ -288,11 +288,8 @@ export function LoanReportModal({
             </strong>
           </div>
           <div className="report-late-fee-total !border-rose-200 !bg-rose-50 [&>strong]:!text-rose-700">
-            <span>Multas por atraso</span>
-            <strong>{money(loan.summary.lateFees)} pendente</strong>
-            <small className="mt-1 text-[9px] text-emerald-700">
-              {money(loan.summary.lateFeesPaid)} já pago
-            </small>
+            <span>Multas acumuladas</span>
+            <strong>{money(loan.summary.lateFees)}</strong>
           </div>
           <div>
             <span>Total recebido</span>
@@ -449,10 +446,7 @@ export function LoanReportModal({
                     ) : null}
                     {values.lateFee > 0 ? (
                       <small className="report-charge-late-fee mt-0.5 break-words text-[8.5px] text-rose-600">
-                        Multa pendente: {money(values.lateFee)}
-                        {values.outstanding === 0
-                          ? " (congelada)"
-                          : ` (${values.overdue}d)`}
+                        +{money(values.lateFee)} juros ({values.overdue}d)
                       </small>
                     ) : null}
                   </div>

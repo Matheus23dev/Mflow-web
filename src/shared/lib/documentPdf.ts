@@ -239,7 +239,7 @@ export async function createLoanDocumentPdf(loan: Loan) {
     ["Situação atual", loanStatus[loan.status], C.purpleSoft],
     ["Valor atualizado a pagar", money(loan.summary.openBalance + loan.summary.lateFees), C.amberSoft],
     ["Total recebido", money(loan.summary.received), C.greenSoft],
-    ["Multas (pendente / paga)", `${money(loan.summary.lateFees)} / ${money(loan.summary.lateFeesPaid)}`, C.redSoft],
+    ["Multas acumuladas", money(loan.summary.lateFees), C.redSoft],
   ];
   const summaryWidth = (usable - gap * 3) / 4;
   summary.forEach(([label, value, tone], index) => {

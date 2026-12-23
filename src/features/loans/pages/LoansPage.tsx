@@ -1487,6 +1487,20 @@ export function LoansPage({
                                   Saldo incorporado ao novo empréstimo
                                 </small>
                               ) : null}
+                              {paymentDetails.lateFeePaid > 0 ? (
+                                <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-rose-600">
+                                  Multa paga: {money(paymentDetails.lateFeePaid)}
+                                  {paymentDetails.settledAt
+                                    ? ` em ${date(paymentDetails.settledAt)}`
+                                    : ""}
+                                </small>
+                              ) : null}
+                              {paymentDetails.lateFeeWaived > 0 ? (
+                                <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-emerald-600">
+                                  Multa removida:{" "}
+                                  {money(paymentDetails.lateFeeWaived)}
+                                </small>
+                              ) : null}
                               {hasLateFee ? (
                                 <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-rose-600">
                                   +{money(values.lateFee)} juros (
