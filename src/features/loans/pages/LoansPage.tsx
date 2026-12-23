@@ -1228,12 +1228,33 @@ export function LoansPage({
         ) : null}
         <div className="loan-list grid min-w-0 auto-rows-max content-start gap-2 px-1.5 pb-2 min-[641px]:px-3 min-[641px]:pb-3 min-[861px]:min-h-0 min-[861px]:flex-1 min-[861px]:overflow-y-auto min-[861px]:overscroll-contain">
           {filtered.map((loan) => {
-            const progress = loan.summary.totalCount
-              ? (loan.summary.paidCount / loan.summary.totalCount) * 100
-              : ((Number(loan.principalAmount) -
-                  Number(loan.principalBalance)) /
-                  Number(loan.principalAmount)) *
-                100;
+            const currentMonth = todayInput().slice(0, 7);
+            const currentMonthCharge = loan.monthlyCharges.find(
+              (charge) =>
+                (charge.referenceMonth || charge.dueDate.slice(0, 7)) ===
+                currentMonth,
+            );
+            const monthlyPaidThisMonth = Boolean(
+              currentMonthCharge &&
+                (currentMonthCharge.status === "PAID" ||
+                  Number(currentMonthCharge.paidAmount) >=
+                    Number(
+                      currentMonthCharge.interestAmount ||
+                        currentMonthCharge.amount ||
+                        0,
+                    )),
+            );
+            const progress =
+              loan.type === "MONTHLY_INTEREST"
+                ? monthlyPaidThisMonth
+                  ? 100
+                  : 0
+                : loan.summary.totalCount
+                  ? (loan.summary.paidCount / loan.summary.totalCount) * 100
+                  : ((Number(loan.principalAmount) -
+                      Number(loan.principalBalance)) /
+                      Number(loan.principalAmount)) *
+                    100;
             const charges =
               loan.type === "WEEKLY" ? loan.installments : loan.monthlyCharges;
             const isOpen = expanded === loan.id;
