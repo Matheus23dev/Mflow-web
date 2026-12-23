@@ -66,6 +66,18 @@ function futureDateInput(days: number) {
   return value.toISOString().slice(0, 10);
 }
 
+function isDueToday(value?: string | null) {
+  return Boolean(value && value.slice(0, 10) === todayInput());
+}
+
+function DueTodayBadge() {
+  return (
+    <span className="inline-flex w-fit items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700">
+      Vence hoje
+    </span>
+  );
+}
+
 export function LoanFormModal({
   open,
   onClose,
@@ -1224,6 +1236,8 @@ export function LoansPage({
             const charges =
               loan.type === "WEEKLY" ? loan.installments : loan.monthlyCharges;
             const isOpen = expanded === loan.id;
+            const dueToday =
+              loan.status === "ACTIVE" && isDueToday(loan.summary.nextDue);
             return (
               <article
                 className={`loan-card min-h-[62px] min-w-0 overflow-hidden rounded-xl border bg-white transition ${isOpen ? "expanded border-violet-200 shadow-[0_8px_24px_rgba(78,53,130,.08)]" : "border-[#ebe8ef]"}`}
@@ -1239,9 +1253,15 @@ export function LoansPage({
                       {loan.customer.name}
                     </strong>
                     <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden min-[641px]:hidden">
-                      <StatusBadge status={loan.status} />
+                      {dueToday ? (
+                        <DueTodayBadge />
+                      ) : (
+                        <StatusBadge status={loan.status} />
+                      )}
                       <span className="min-w-0 overflow-hidden text-[10px] text-[#8f8997] text-ellipsis whitespace-nowrap">
-                        {loan.summary.nextDue
+                        {dueToday
+                          ? "Vencimento de hoje"
+                          : loan.summary.nextDue
                           ? `Próx. ${date(loan.summary.nextDue)}`
                           : "Sem parcela pendente"}
                       </span>
@@ -1268,11 +1288,14 @@ export function LoansPage({
                     </span>
                   </div>
                   <div className="loan-status hidden min-w-0 flex-col items-start min-[641px]:flex">
-                    {" "}
-                    <StatusBadge status={loan.status} />
+                    {dueToday ? (
+                      <DueTodayBadge />
+                    ) : (
+                      <StatusBadge status={loan.status} />
+                    )}
                     {loan.summary.nextDue ? (
                       <small className="mt-1 text-[10px] text-[#9b96a2]">
-                        Próx. {date(loan.summary.nextDue)}
+                        {dueToday ? "Hoje" : "Próx."} {date(loan.summary.nextDue)}
                       </small>
                     ) : null}
                   </div>
@@ -1378,6 +1401,9 @@ export function LoansPage({
                       {charges.slice(0, 12).map((charge) => {
                         const values = chargeValues(charge, loan.lateFeePerDay);
                         const hasLateFee = values.lateFee > 0;
+                        const chargeDueToday =
+                          ["PENDING", "PARTIAL"].includes(charge.status) &&
+                          isDueToday(charge.dueDate);
                         const paymentDetails = chargePaymentDetails(
                           loan,
                           charge,
@@ -1392,11 +1418,11 @@ export function LoansPage({
 
                         return (
                           <div
-                            className={`schedule-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-[10px] border bg-white px-3 py-2.5 ${hasLateFee ? "border-rose-200" : "border-[#ebe8ef]"}`}
+                            className={`schedule-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-[10px] border px-3 py-2.5 ${hasLateFee ? "border-rose-200 bg-white" : chargeDueToday ? "border-amber-200 bg-amber-50/50" : "border-[#ebe8ef] bg-white"}`}
                             key={charge.id}
                           >
                             <span
-                              className={`text-[10px] font-extrabold ${hasLateFee ? "text-rose-600" : "text-violet-600"}`}
+                              className={`text-[10px] font-extrabold ${hasLateFee ? "text-rose-600" : chargeDueToday ? "text-amber-700" : "text-violet-600"}`}
                             >
                               {charge.number
                                 ? `#${charge.number}`
@@ -1415,6 +1441,8 @@ export function LoansPage({
                               <small className="mt-1 text-[9.5px] text-[#9995a1]">
                                 {charge.status === "PAID"
                                   ? `Total pago · venceu em ${date(charge.dueDate)}`
+                                  : chargeDueToday
+                                    ? `Vence hoje · ${date(charge.dueDate)}`
                                   : `Vence em ${date(charge.dueDate)}`}
                               </small>
                               {paymentDetails.basePaidAt ? (
@@ -1463,7 +1491,11 @@ export function LoansPage({
                               ) : null}
                             </div>
                             <div className="flex min-w-0 flex-col items-end gap-1">
-                              <StatusBadge status={charge.status} />
+                              {chargeDueToday ? (
+                                <DueTodayBadge />
+                              ) : (
+                                <StatusBadge status={charge.status} />
+                              )}
                               {pixReceipts.length ? (
                                 <div className="flex flex-wrap justify-end gap-1">
                                   {pixReceipts.map((receipt) => (
