@@ -72,7 +72,8 @@ function isDueToday(value?: string | null) {
 
 function DueTodayBadge() {
   return (
-    <span className="inline-flex w-fit items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700">
+    <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700">
+      <i className="size-1 rounded-full bg-current" />
       Vence hoje
     </span>
   );
@@ -1260,7 +1261,7 @@ export function LoansPage({
                       )}
                       <span className="min-w-0 overflow-hidden text-[10px] text-[#8f8997] text-ellipsis whitespace-nowrap">
                         {dueToday
-                          ? "Vencimento de hoje"
+                          ? date(loan.summary.nextDue)
                           : loan.summary.nextDue
                           ? `Próx. ${date(loan.summary.nextDue)}`
                           : "Sem parcela pendente"}
@@ -1329,18 +1330,15 @@ export function LoansPage({
                         <span>Valor principal</span>
                         <strong>{money(loan.principalAmount)}</strong>
                       </div>
+                      {loan.type === "WEEKLY" ? (
+                        <div>
+                          <span>Total recebido</span>
+                          <strong>{money(loan.summary.received)}</strong>
+                        </div>
+                      ) : null}
                       <div>
-                        <span>Total recebido</span>
-                        <strong>{money(loan.summary.received)}</strong>
-                      </div>
-                      <div>
-                        <span>Multa por atraso</span>
-                        <strong>
-                          {money(loan.summary.lateFees)} pendente
-                        </strong>
-                        <small>
-                          {money(loan.summary.lateFeesPaid)} já pago
-                        </small>
+                        <span>Multas acumuladas</span>
+                        <strong>{money(loan.summary.lateFees)}</strong>
                       </div>
                       <div>
                         <span>Andamento</span>
