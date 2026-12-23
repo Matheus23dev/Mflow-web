@@ -5,7 +5,7 @@ import { dashboardService } from "../services/dashboard.service";
 
 export function useDashboard(refreshKey: number) {
   const [data, setData] = useState<DashboardData | null>(null);
-  const [monthlyInterestRateAverage, setMonthlyInterestRateAverage] =
+  const [monthlyInterestOnCapitalRate, setMonthlyInterestOnCapitalRate] =
     useState<number | null>(null);
   const [error, setError] = useState("");
 
@@ -18,13 +18,28 @@ export function useDashboard(refreshKey: number) {
           .catch(() => []),
       ]);
       setData(result);
-      const rates = monthlyLoans
+      const activeMonthlyLoans = monthlyLoans
         .filter((loan) => ["ACTIVE", "OVERDUE"].includes(loan.status))
-        .map((loan) => Number(loan.monthlyInterestRate))
-        .filter((rate) => Number.isFinite(rate) && rate > 0);
-      setMonthlyInterestRateAverage(
-        rates.length
-          ? rates.reduce((total, rate) => total + rate, 0) / rates.length
+        .filter((loan) => Number(loan.principalAmount) > 0);
+      const capitalLent = activeMonthlyLoans.reduce(
+        (total, loan) => total + Number(loan.principalAmount),
+        0,
+      );
+      const monthlyInterestExpected = activeMonthlyLoans.reduce(
+        (total, loan) => {
+          const rate = Number(loan.monthlyInterestRate || 0);
+          const interest =
+            rate > 0
+              ? (Number(loan.principalBalance || loan.principalAmount) * rate) /
+                100
+              : Number(loan.monthlyInterestAmount || 0);
+          return total + interest;
+        },
+        0,
+      );
+      setMonthlyInterestOnCapitalRate(
+        capitalLent > 0
+          ? (monthlyInterestExpected / capitalLent) * 100
           : null,
       );
       setError("");
@@ -38,5 +53,5 @@ export function useDashboard(refreshKey: number) {
     return () => window.clearTimeout(timer);
   }, [reload, refreshKey]);
 
-  return { data, error, reload, monthlyInterestRateAverage };
+  return { data, error, reload, monthlyInterestOnCapitalRate };
 }
