@@ -1,6 +1,6 @@
 import { chargeValues } from "./charges";
 import { formatCpf, formatPhone } from "./format";
-import { paymentMethodSummary, paymentsForCharge, pixReceiptsForPayments } from "./payments";
+import { chargePaymentDetails, paymentMethodSummary, pixReceiptsForPayments } from "./payments";
 import type { Charge, Loan, ReportData } from "../types";
 
 type Pdf = import("jspdf").jsPDF;
@@ -156,19 +156,24 @@ const frequency = { WEEKLY: "Semanal", BIWEEKLY: "Quinzenal", MONTHLY: "Mensal" 
 
 function chargeInfo(loan: Loan, charge: Charge) {
   const values = chargeValues(charge, loan.lateFeePerDay);
-  const payments = paymentsForCharge(loan, charge);
+  const paymentDetails = chargePaymentDetails(loan, charge);
+  const payments = paymentDetails.payments;
   const method = paymentMethodSummary(payments);
   const receipt = pixReceiptsForPayments(loan, payments).length > 0;
   const parts = [chargeStatus[charge.status]];
   if (charge.status === "REFINANCED") parts.push("saldo incorporado ao novo empréstimo");
+  if (paymentDetails.basePaidAt) parts.push(`parcela paga em ${date(paymentDetails.basePaidAt)}`);
   if (method) parts.push(`via ${method}`);
   if (receipt) parts.push("comprovante Pix salvo");
-  if (values.lateFee > 0) parts.push(`${money(values.lateFee)} de juros`);
-  return { values, details: parts.join(" | ") };
+  if (paymentDetails.lateFeePaid > 0) parts.push(`multa paga ${money(paymentDetails.lateFeePaid)}`);
+  if (paymentDetails.lateFeeWaived > 0) parts.push(`multa removida ${money(paymentDetails.lateFeeWaived)}`);
+  if (values.lateFee > 0) parts.push(`multa pendente ${money(values.lateFee)}${values.outstanding === 0 ? " congelada" : ""}`);
+  const displayAmount = charge.status === "PAID" ? paymentDetails.totalPaid : values.updatedAmount;
+  return { displayAmount, details: parts.join(" | ") };
 }
 
 function chargeRow(pdf: Pdf, loan: Loan, charge: Charge, x: number, y: number, width: number) {
-  const { values, details } = chargeInfo(loan, charge);
+  const { displayAmount, details } = chargeInfo(loan, charge);
   const color = charge.status === "PAID" ? C.green : charge.status === "OVERDUE" ? C.red : ["PARTIAL", "REFINANCED"].includes(charge.status) ? C.purple : C.amber;
   const soft = charge.status === "PAID" ? C.greenSoft : charge.status === "OVERDUE" ? C.redSoft : ["PARTIAL", "REFINANCED"].includes(charge.status) ? C.purpleSoft : C.amberSoft;
   card(pdf, x, y, width, 25);
@@ -190,8 +195,8 @@ function chargeRow(pdf: Pdf, loan: Loan, charge: Charge, x: number, y: number, w
   pdf.text(details, x + 25, y + 21.5);
   pdf.setFont("helvetica", "bold");
   textColor(pdf, color);
-  fit(pdf, money(values.updatedAmount), 30, 11, 8);
-  pdf.text(money(values.updatedAmount), x + width - 4, y + 13.8, { align: "right" });
+  fit(pdf, money(displayAmount), 30, 11, 8);
+  pdf.text(money(displayAmount), x + width - 4, y + 13.8, { align: "right" });
 }
 
 export async function createLoanDocumentPdf(loan: Loan) {
@@ -234,7 +239,7 @@ export async function createLoanDocumentPdf(loan: Loan) {
     ["Situação atual", loanStatus[loan.status], C.purpleSoft],
     ["Valor atualizado a pagar", money(loan.summary.openBalance + loan.summary.lateFees), C.amberSoft],
     ["Total recebido", money(loan.summary.received), C.greenSoft],
-    ["Juros por atraso", money(loan.summary.lateFees), C.redSoft],
+    ["Multas (pendente / paga)", `${money(loan.summary.lateFees)} / ${money(loan.summary.lateFeesPaid)}`, C.redSoft],
   ];
   const summaryWidth = (usable - gap * 3) / 4;
   summary.forEach(([label, value, tone], index) => {
@@ -410,6 +415,7 @@ export async function createReportsDocumentPdf(data: ReportData, from: string, t
   pdf.text("Recebimentos menos capital recuperado", profitX + 12, chartY + 47);
   const rows: Array<[string, string]> = [
     ["Juros recebidos", money(data.metrics.interestReceived)],
+    ["Multas recebidas", money(data.metrics.lateFeesReceived)],
     ["Lucro projetado", money(data.metrics.projectedProfit)],
     ["Capital recuperado", money(data.metrics.capitalRecovered)],
   ];

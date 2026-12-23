@@ -13,8 +13,8 @@ import { date, formatCpf, formatPhone, money } from "@/shared/lib/format";
 import { createLoanDocumentPdf } from "@/shared/lib/documentPdf";
 import { sharePdfFile } from "@/shared/lib/pdf";
 import {
+  chargePaymentDetails,
   paymentMethodSummary,
-  paymentsForCharge,
   pixReceiptsForPayments,
 } from "@/shared/lib/payments";
 import type { Charge, Loan } from "@/shared/types";
@@ -72,9 +72,12 @@ function reportText(loan: Loan) {
     loan.type === "WEEKLY"
       ? `Condição: ${loan.installmentCount} parcelas de ${money(loan.installmentAmount)} (${frequency[loan.frequency || "WEEKLY"]})`
       : `Juros mensais: ${loan.monthlyInterestRate ? `${Number(loan.monthlyInterestRate).toLocaleString("pt-BR")}%` : money(loan.monthlyInterestAmount)} | vencimento dia ${loan.monthlyDueDay}`,
-    `Juros por atraso: ${money(loan.lateFeePerDay)} por dia`,
+    `Multa por atraso: ${money(loan.lateFeePerDay)} por dia`,
     ...(loan.summary.lateFees > 0
-      ? [`Juros acumulados: ${money(loan.summary.lateFees)}`]
+      ? [`Multa pendente: ${money(loan.summary.lateFees)}`]
+      : []),
+    ...(loan.summary.lateFeesPaid > 0
+      ? [`Multa já paga: ${money(loan.summary.lateFeesPaid)}`]
       : []),
     `Valor atualizado a pagar: ${money(loan.summary.openBalance + loan.summary.lateFees)}`,
     "",
@@ -84,22 +87,31 @@ function reportText(loan: Loan) {
         ? `Parcela ${charge.number}`
         : `Juros ${charge.referenceMonth}`;
       const values = chargeValues(charge, loan.lateFeePerDay);
-      const paymentMethod = paymentMethodSummary(
-        paymentsForCharge(loan, charge),
-      );
+      const details = chargePaymentDetails(loan, charge);
+      const paymentMethod = paymentMethodSummary(details.payments);
       const paidWith =
         values.paid > 0
-          ? ` · ${charge.status === "REFINANCED" ? "Recebido antes da renovação" : charge.status === "PARTIAL" ? "Parcial" : "Pago"} via ${paymentMethod || "forma não informada"}`
+          ? ` · ${charge.status === "REFINANCED" ? "Recebido antes da renovação" : values.outstanding === 0 && values.lateFee > 0 ? "Parcela paga" : charge.status === "PARTIAL" ? "Parcial" : "Pago"} via ${paymentMethod || "forma não informada"}${details.basePaidAt ? ` em ${date(details.basePaidAt)}` : ""}`
           : "";
       const renewed =
         charge.status === "REFINANCED"
           ? " · saldo incorporado ao novo empréstimo"
           : "";
-      const lateFee =
+      const pendingFee =
         values.lateFee > 0
-          ? ` (inclui ${money(values.lateFee)} de juros por ${values.overdue} ${values.overdue === 1 ? "dia" : "dias"})`
+          ? ` · multa pendente ${money(values.lateFee)}${values.outstanding === 0 ? " (congelada)" : ""}`
           : "";
-      return `${label}: ${money(values.updatedAmount)} em ${date(charge.dueDate)} — ${chargeStatus[charge.status]}${paidWith}${renewed}${lateFee}`;
+      const paidFee =
+        details.lateFeePaid > 0
+          ? ` · multa paga ${money(details.lateFeePaid)}`
+          : "";
+      const waivedFee =
+        details.lateFeeWaived > 0
+          ? ` · multa removida ${money(details.lateFeeWaived)}`
+          : "";
+      const amount =
+        charge.status === "PAID" ? details.totalPaid : values.updatedAmount;
+      return `${label}: ${money(amount)} · vencimento ${date(charge.dueDate)} — ${chargeStatus[charge.status]}${paidWith}${renewed}${pendingFee}${paidFee}${waivedFee}`;
     }),
     ...(charges.length > 20
       ? [`... e mais ${charges.length - 20} cobranças no relatório completo.`]
@@ -275,12 +287,13 @@ export function LoanReportModal({
               {money(loan.summary.openBalance + loan.summary.lateFees)}
             </strong>
           </div>
-          {loan.summary.lateFees > 0 && (
-            <div className="report-late-fee-total !border-rose-200 !bg-rose-50 [&>strong]:!text-rose-700">
-              <span>Juros por atraso</span>
-              <strong>{money(loan.summary.lateFees)}</strong>
-            </div>
-          )}
+          <div className="report-late-fee-total !border-rose-200 !bg-rose-50 [&>strong]:!text-rose-700">
+            <span>Multas por atraso</span>
+            <strong>{money(loan.summary.lateFees)} pendente</strong>
+            <small className="mt-1 text-[9px] text-emerald-700">
+              {money(loan.summary.lateFeesPaid)} já pago
+            </small>
+          </div>
           <div>
             <span>Total recebido</span>
             <strong>{money(loan.summary.received)}</strong>
@@ -345,7 +358,7 @@ export function LoanReportModal({
               </>
             )}
             <div>
-              <span>Juros por atraso</span>
+              <span>Multa por atraso</span>
               <strong>{money(loan.lateFeePerDay)} por dia</strong>
             </div>
           </div>
@@ -368,7 +381,8 @@ export function LoanReportModal({
 
             const renderRow = (charge: Charge) => {
               const values = chargeValues(charge, loan.lateFeePerDay);
-              const chargePayments = paymentsForCharge(loan, charge);
+              const paymentDetails = chargePaymentDetails(loan, charge);
+              const chargePayments = paymentDetails.payments;
               const paymentMethod = paymentMethodSummary(chargePayments);
               const pixReceipts = pixReceiptsForPayments(loan, chargePayments);
               return (
@@ -386,8 +400,17 @@ export function LoanReportModal({
                       {date(charge.dueDate)}
                     </span>
                     <strong className="mt-0.5 overflow-hidden text-xs text-slate-800 text-ellipsis whitespace-nowrap">
-                      {money(values.updatedAmount)}
+                      {money(
+                        charge.status === "PAID"
+                          ? paymentDetails.totalPaid
+                          : values.updatedAmount,
+                      )}
                     </strong>
+                    {paymentDetails.basePaidAt ? (
+                      <small className="mt-0.5 text-[8.5px] font-semibold text-emerald-700">
+                        Parcela paga em {date(paymentDetails.basePaidAt)}
+                      </small>
+                    ) : null}
                     {values.paid > 0 ? (
                       <small className="mt-0.5 text-[8.5px] text-slate-400">
                         Pago: {money(values.paid)}
@@ -397,6 +420,8 @@ export function LoanReportModal({
                       <small className="mt-0.5 break-words text-[8.5px] font-semibold text-slate-500">
                         {charge.status === "REFINANCED"
                           ? "Recebido antes da renovação"
+                          : values.outstanding === 0 && values.lateFee > 0
+                            ? "Parcela paga"
                           : charge.status === "PARTIAL"
                             ? "Parcial"
                             : "Pago"}{" "}
@@ -409,9 +434,25 @@ export function LoanReportModal({
                         Saldo incorporado ao novo empréstimo
                       </small>
                     ) : null}
+                    {paymentDetails.lateFeePaid > 0 ? (
+                      <small className="mt-0.5 break-words text-[8.5px] font-semibold text-rose-600">
+                        Multa paga: {money(paymentDetails.lateFeePaid)}
+                        {paymentDetails.settledAt
+                          ? ` em ${date(paymentDetails.settledAt)}`
+                          : ""}
+                      </small>
+                    ) : null}
+                    {paymentDetails.lateFeeWaived > 0 ? (
+                      <small className="mt-0.5 break-words text-[8.5px] font-semibold text-emerald-600">
+                        Multa removida: {money(paymentDetails.lateFeeWaived)}
+                      </small>
+                    ) : null}
                     {values.lateFee > 0 ? (
                       <small className="report-charge-late-fee mt-0.5 break-words text-[8.5px] text-rose-600">
-                        Juros: {money(values.lateFee)} ({values.overdue}d)
+                        Multa pendente: {money(values.lateFee)}
+                        {values.outstanding === 0
+                          ? " (congelada)"
+                          : ` (${values.overdue}d)`}
                       </small>
                     ) : null}
                   </div>

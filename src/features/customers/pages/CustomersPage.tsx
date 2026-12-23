@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ChevronRight, FileText, IdCard, MapPin, Pencil, Phone, Plus, Search } from "lucide-react";
+import { ChevronRight, FileText, IdCard, MapPin, Pencil, Phone, Plus, Search, Trash2 } from "lucide-react";
 import { date, digitsOnly, formatCpf, formatPhone, money } from "@/shared/lib/format";
 import type { Customer, CustomerDetails, Loan } from "@/shared/types";
 import { Avatar, Button, EmptyState, ErrorState, Field, Input, LoadingState, Modal, PageHeader, StatusBadge, Textarea } from "@/shared/ui";
@@ -58,10 +58,11 @@ function customerLoanBalance(loan: Loan) {
   );
 }
 
-function CustomerDetailModal({ customerId, onClose, onReport, onEdit }: { customerId: string | null; onClose: () => void; onReport: (loan: Loan) => void; onEdit: (customer: CustomerDetails) => void }) {
+function CustomerDetailModal({ customerId, onClose, onReport, onEdit, onDeleted }: { customerId: string | null; onClose: () => void; onReport: (loan: Loan) => void; onEdit: (customer: CustomerDetails) => void; onDeleted: (name: string) => void }) {
   const [customer, setCustomer] = useState<CustomerDetails | null>(null);
   const [error, setError] = useState("");
   const [reportLoading, setReportLoading] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!customerId) return;
@@ -81,6 +82,23 @@ function CustomerDetailModal({ customerId, onClose, onReport, onEdit }: { custom
       setError(caught instanceof Error ? caught.message : "Não foi possível abrir o relatório.");
     } finally {
       setReportLoading(null);
+    }
+  }
+
+  async function deleteCustomer() {
+    if (!customer || customer.loans.length > 0 || deleting) return;
+    if (!window.confirm(`Excluir o cliente ${customer.name}? Esta ação não pode ser desfeita.`)) return;
+
+    setDeleting(true);
+    setError("");
+    try {
+      await customersService.remove(customer.id);
+      onClose();
+      onDeleted(customer.name);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Não foi possível excluir o cliente.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -141,8 +159,12 @@ function CustomerDetailModal({ customerId, onClose, onReport, onEdit }: { custom
             </div>
             <span className="customer-profile-address mt-[7px] flex items-center gap-1.5 text-xs text-[#817a89] [&>svg]:shrink-0 [&>svg]:text-violet-600"><MapPin size={15} /> {customer.address || "Endereço não informado"}</span>
           </div>
-          <Button className="customer-profile-edit w-full shrink-0 min-[641px]:w-auto" variant="secondary" onClick={() => onEdit(customer)}><Pencil size={16} /> Editar</Button>
+          <div className="flex w-full shrink-0 flex-col gap-2 min-[641px]:w-auto min-[641px]:flex-row">
+            <Button className="customer-profile-edit w-full min-[641px]:w-auto" variant="secondary" onClick={() => onEdit(customer)}><Pencil size={16} /> Editar</Button>
+            <Button className="w-full min-[641px]:w-auto" variant="danger" disabled={customer.loans.length > 0 || deleting} loading={deleting} title={customer.loans.length > 0 ? "Clientes com contratos não podem ser excluídos para preservar o histórico financeiro." : undefined} onClick={deleteCustomer}><Trash2 size={16} /> Excluir cliente</Button>
+          </div>
         </div>
+        {customer.loans.length > 0 ? <p className="m-0 -mt-3 text-[10.5px] leading-relaxed text-slate-500">A exclusão fica disponível somente para clientes sem contratos, para preservar o histórico financeiro.</p> : null}
         <div className="customer-detail-stats grid grid-cols-2 gap-2 min-[641px]:grid-cols-4 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:rounded-[10px] [&>div]:border [&>div]:border-[#e9e6ee] [&>div]:bg-white [&>div]:p-[14px] [&_span]:text-[10.5px] [&_span]:text-[#96919e] [&_strong]:mt-[5px] [&_strong]:overflow-hidden [&_strong]:text-[15px] [&_strong]:text-ellipsis">
           <div><span>Total emprestado</span><strong>{money(customer.stats.totalLent)}</strong></div>
           <div><span>Total recebido</span><strong>{money(customer.stats.totalReceived)}</strong></div>
@@ -237,15 +259,21 @@ export function CustomersPage({ refreshKey, onCreated, onReport, externalSearch 
 
   const totals = useMemo(() => ({
     customers: customers?.length || 0,
-    active: customers?.filter((customer) => customer.loans?.length).length || 0,
-    loans: customers?.reduce((sum, customer) => sum + (customer._count?.loans || 0), 0) || 0,
+    activeContracts:
+      customers?.reduce(
+        (sum, customer) => sum + (customer.loans?.length || 0),
+        0,
+      ) || 0,
   }), [customers]);
 
   return (
     <div className="page-enter data-page customers-page min-w-0 max-w-full min-[861px]:flex min-[861px]:h-full min-[861px]:min-h-0 min-[861px]:flex-col min-[861px]:overflow-hidden">
       <PageHeader eyebrow="Relacionamento" title="Clientes" description="Todas as pessoas da sua carteira em um só lugar." action={<Button onClick={() => setModalOpen(true)}><Plus size={18} /> Novo cliente</Button>} />
 
-      <CustomerSummaryStrip customers={totals.customers} active={totals.active} loans={totals.loans} />
+      <CustomerSummaryStrip
+        customers={totals.customers}
+        activeContracts={totals.activeContracts}
+      />
 
       <section className={panelClass}>
         <div className="list-toolbar flex min-h-[68px] flex-col items-stretch justify-between gap-[14px] border-b border-[#eeecf1] px-[18px] py-[14px] min-[641px]:flex-row min-[641px]:items-center">
@@ -296,7 +324,7 @@ export function CustomersPage({ refreshKey, onCreated, onReport, externalSearch 
           <div className={`${fieldSpanClass} ${formActionsClass}`}><Button type="button" variant="ghost" onClick={() => setEditingCustomer(null)}>Cancelar</Button><Button type="submit" loading={saving}>Salvar alterações</Button></div>
         </form> : null}
       </Modal>
-      <CustomerDetailModal key={selectedCustomer || "closed"} customerId={selectedCustomer} onClose={() => setSelectedCustomer(null)} onReport={onReport} onEdit={(customer) => { setSelectedCustomer(null); setEditingCustomer(customer); setFormError(""); }} />
+      <CustomerDetailModal key={selectedCustomer || "closed"} customerId={selectedCustomer} onClose={() => setSelectedCustomer(null)} onReport={onReport} onEdit={(customer) => { setSelectedCustomer(null); setEditingCustomer(customer); setFormError(""); }} onDeleted={(name) => { onCreated(`${name} foi excluído.`); load(); }} />
     </div>
   );
 }

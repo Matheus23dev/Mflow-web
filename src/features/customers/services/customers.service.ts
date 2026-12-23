@@ -10,5 +10,6 @@ export const customersService = {
   find: (id: string) => api<CustomerDetails>(`/customers/${id}`),
   create: (payload: CustomerPayload) => api<Customer>("/customers", { method: "POST", body: JSON.stringify(payload) }),
   update: (id: string, payload: CustomerPayload) => api<Customer>(`/customers/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  remove: (id: string) => api<{ success: boolean }>(`/customers/${id}`, { method: "DELETE" }),
   loanReport: (loanId: string) => api<Loan>(`/loans/${loanId}`),
 };

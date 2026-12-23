@@ -9,6 +9,7 @@ import {
   Search,
 } from "lucide-react";
 import { date, formatPhone, money, todayInput } from "@/shared/lib/format";
+import { chargeValues } from "@/shared/lib/charges";
 import type { CollectionItem, Loan, Payment } from "@/shared/types";
 import {
   Avatar,
@@ -35,36 +36,13 @@ import { ReceiptUploadField } from "@/features/receipts/components/ReceiptUpload
 import { receiptsService } from "@/features/receipts/services/receipts.service";
 
 type PaymentType = Payment["type"];
+type LateFeeMode = "INCLUDE" | "DEFER" | "WAIVE";
 
 const formGridClass =
   "form-grid grid grid-cols-1 gap-[15px] min-[641px]:grid-cols-2 [&>*]:min-w-0";
 const fieldSpanClass = "field-span min-[641px]:col-span-2";
 const formActionsClass =
   "form-actions -mx-[17px] -mb-[18px] mt-[3px] flex flex-col-reverse justify-end gap-2 border-t border-[#ebe8ee] bg-[#fbfafd] px-[17px] py-[13px] min-[421px]:flex-row min-[641px]:-mx-[22px] min-[641px]:-mb-[22px] min-[641px]:mt-1 min-[641px]:px-[22px] min-[641px]:py-[14px] max-[420px]:[&>[data-ui=button]]:w-full";
-
-function accruedLateFee(
-  dueDate: string,
-  lateFeePerDay: string,
-  paymentDate = todayInput(),
-) {
-  const due = new Date(dueDate);
-  const reference = new Date(`${paymentDate}T00:00:00.000Z`);
-  const dueUtc = Date.UTC(
-    due.getUTCFullYear(),
-    due.getUTCMonth(),
-    due.getUTCDate(),
-  );
-  const referenceUtc = Date.UTC(
-    reference.getUTCFullYear(),
-    reference.getUTCMonth(),
-    reference.getUTCDate(),
-  );
-  const days = Math.max(
-    0,
-    Math.floor((referenceUtc - dueUtc) / 86_400_000),
-  );
-  return days * Number(lateFeePerDay || 0);
-}
 
 export function PaymentModal({
   loanId,
@@ -84,7 +62,7 @@ export function PaymentModal({
   const [chargeId, setChargeId] = useState("");
   const [amount, setAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(todayInput());
-  const [waiveLateFee, setWaiveLateFee] = useState(false);
+  const [lateFeeMode, setLateFeeMode] = useState<LateFeeMode>("INCLUDE");
   const [paymentMethod, setPaymentMethod] =
     useState<Payment["paymentMethod"]>("PIX");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -127,22 +105,16 @@ export function PaymentModal({
     () => availableCharges.find((charge) => charge.id === chargeId),
     [availableCharges, chargeId],
   );
-  const selectedOutstanding = selectedCharge
-    ? Number(selectedCharge.amount || selectedCharge.interestAmount) -
-      Number(selectedCharge.paidAmount)
-    : 0;
-  const selectedLateFee = selectedCharge
-    ? accruedLateFee(
-        selectedCharge.dueDate,
-        loan?.lateFeePerDay || "0",
-        paymentDate,
-      )
-    : 0;
+  const selectedValues = selectedCharge
+    ? chargeValues(selectedCharge, loan?.lateFeePerDay || "0", paymentDate)
+    : null;
+  const selectedOutstanding = selectedValues?.outstanding || 0;
+  const selectedLateFee = selectedValues?.lateFee || 0;
 
   function selectType(next: PaymentType) {
     setPaymentType(next);
     setChargeId("");
-    setWaiveLateFee(false);
+    setLateFeeMode("INCLUDE");
     if (next === "PAYOFF")
       setAmount(
         String(
@@ -157,43 +129,53 @@ export function PaymentModal({
 
   function selectCharge(id: string) {
     setChargeId(id);
-    setWaiveLateFee(false);
+    setLateFeeMode("INCLUDE");
     const charge = availableCharges.find((item) => item.id === id);
     if (!charge) return;
-    const outstanding =
-      Number(charge.amount || charge.interestAmount) -
-      Number(charge.paidAmount);
-    const fee = accruedLateFee(
-      charge.dueDate,
+    const values = chargeValues(
+      charge,
       loan?.lateFeePerDay || "0",
       paymentDate,
     );
-    setAmount(String(Number((outstanding + fee).toFixed(2))));
+    setAmount(String(Number(values.updatedAmount.toFixed(2))));
   }
 
   function changePaymentDate(nextDate: string) {
     setPaymentDate(nextDate);
     if (!selectedCharge) return;
-    const fee = accruedLateFee(
-      selectedCharge.dueDate,
+    const values = chargeValues(
+      selectedCharge,
       loan?.lateFeePerDay || "0",
       nextDate,
     );
-    const value = selectedOutstanding + (waiveLateFee ? 0 : fee);
+    const value =
+      values.outstanding +
+      (lateFeeMode === "INCLUDE" ? values.lateFee : 0);
     setAmount(String(Number(value.toFixed(2))));
   }
 
-  function toggleLateFee() {
-    const nextWaiveLateFee = !waiveLateFee;
-    setWaiveLateFee(nextWaiveLateFee);
+  function selectLateFeeMode(mode: LateFeeMode) {
+    setLateFeeMode(mode);
     const value =
-      selectedOutstanding + (nextWaiveLateFee ? 0 : selectedLateFee);
+      selectedOutstanding + (mode === "INCLUDE" ? selectedLateFee : 0);
     setAmount(String(Number(value.toFixed(2))));
+    if (value === 0) setReceiptFile(null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!loan) return;
+    const numericAmount = Number(amount);
+    if (
+      lateFeeMode === "DEFER" &&
+      selectedCharge &&
+      Math.abs(numericAmount - selectedOutstanding) > 0.005
+    ) {
+      setError(
+        `Para deixar apenas a multa pendente, informe exatamente ${money(selectedOutstanding)}.`,
+      );
+      return;
+    }
     const data = new FormData(event.currentTarget);
     setSaving(true);
     setError("");
@@ -201,18 +183,27 @@ export function PaymentModal({
       const payment = await collectionsService.receive({
         loanId: loan.id,
         type: paymentType,
-        amount: Number(amount),
+        amount: numericAmount,
         paymentDate: data.get("paymentDate"),
         paymentMethod,
         notes: data.get("notes"),
         ...(["INSTALLMENT", "INTEREST"].includes(paymentType)
-          ? { waiveLateFee }
+          ? { waiveLateFee: lateFeeMode === "WAIVE" }
           : {}),
         ...(paymentType === "INSTALLMENT" ? { installmentId: chargeId } : {}),
         ...(paymentType === "INTEREST" ? { monthlyChargeId: chargeId } : {}),
       });
       let warning: string | undefined;
       let successMessage = "Pagamento registrado e caixa atualizado.";
+      if (lateFeeMode === "DEFER" && selectedLateFee > 0) {
+        successMessage = `Parcela registrada. A multa de ${money(selectedLateFee)} ficou pendente e não continuará aumentando.`;
+      }
+      if (lateFeeMode === "WAIVE" && selectedLateFee > 0) {
+        successMessage =
+          numericAmount > 0
+            ? "Pagamento registrado e multa por atraso removida."
+            : "Multa por atraso removida. Nenhum valor foi lançado no caixa.";
+      }
       if (receiptFile) {
         if (
           payment.loanStatus &&
@@ -309,8 +300,11 @@ export function PaymentModal({
                         : `Juros ${charge.referenceMonth}`}{" "}
                       · vence {date(charge.dueDate)} ·{" "}
                       {money(
-                        Number(charge.amount || charge.interestAmount) -
-                          Number(charge.paidAmount),
+                        chargeValues(
+                          charge,
+                          loan.lateFeePerDay,
+                          paymentDate,
+                        ).updatedAmount,
                       )}
                     </option>
                   ))}
@@ -321,7 +315,7 @@ export function PaymentModal({
           <Field label="Valor recebido">
             <Input
               type="number"
-              min="0.01"
+              min="0"
               step="0.01"
               required
               value={amount}
@@ -340,30 +334,58 @@ export function PaymentModal({
           {selectedCharge && selectedLateFee > 0 ? (
             <div className={fieldSpanClass}>
               <div
-                className={`flex min-w-0 flex-col gap-3 rounded-xl border p-3 min-[421px]:flex-row min-[421px]:items-center min-[421px]:justify-between ${waiveLateFee ? "border-emerald-200 bg-emerald-50" : "border-rose-200 bg-rose-50"}`}
+                className={`flex min-w-0 flex-col gap-3 rounded-xl border p-3 ${lateFeeMode === "WAIVE" ? "border-emerald-200 bg-emerald-50" : lateFeeMode === "DEFER" ? "border-amber-200 bg-amber-50" : "border-rose-200 bg-rose-50"}`}
               >
                 <div className="flex min-w-0 flex-col gap-1">
                   <strong
-                    className={`text-xs ${waiveLateFee ? "text-emerald-700" : "text-rose-700"}`}
+                    className={`text-xs ${lateFeeMode === "WAIVE" ? "text-emerald-700" : lateFeeMode === "DEFER" ? "text-amber-700" : "text-rose-700"}`}
                   >
-                    {waiveLateFee
-                      ? "Juros removidos deste pagamento"
-                      : `Juros de atraso: ${money(selectedLateFee)}`}
+                    {lateFeeMode === "WAIVE"
+                      ? "Multa removida desta cobrança"
+                      : lateFeeMode === "DEFER"
+                        ? `Multa pendente: ${money(selectedLateFee)}`
+                        : selectedOutstanding === 0
+                          ? `Multa pendente: ${money(selectedLateFee)}`
+                          : `Multa por atraso: ${money(selectedLateFee)}`}
                   </strong>
                   <span className="text-[11px] leading-relaxed text-slate-500">
-                    {waiveLateFee
+                    {lateFeeMode === "WAIVE"
                       ? `Será cobrado somente o valor original pendente de ${money(selectedOutstanding)}.`
-                      : `Valor original pendente: ${money(selectedOutstanding)}.`}
+                      : lateFeeMode === "DEFER"
+                        ? `O valor original de ${money(selectedOutstanding)} será recebido agora e a multa ficará congelada para pagamento posterior.`
+                        : selectedOutstanding === 0
+                          ? "O valor original já foi pago. Você pode receber a multa integralmente ou registrar um pagamento parcial."
+                          : `Valor original pendente: ${money(selectedOutstanding)}. Total com multa: ${money(selectedOutstanding + selectedLateFee)}.`}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  aria-pressed={waiveLateFee}
-                  className={`min-h-9 shrink-0 rounded-lg border px-3 py-2 text-[11px] font-bold transition ${waiveLateFee ? "border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-100" : "border-rose-300 bg-white text-rose-700 hover:bg-rose-100"}`}
-                  onClick={toggleLateFee}
-                >
-                  {waiveLateFee ? "Incluir juros novamente" : "Remover juros"}
-                </button>
+                <div className="grid min-w-0 grid-cols-1 gap-1.5 min-[421px]:grid-cols-3">
+                  <button
+                    type="button"
+                    aria-pressed={lateFeeMode === "INCLUDE"}
+                    className={`min-h-9 rounded-lg border px-2 py-2 text-[10.5px] font-bold transition ${lateFeeMode === "INCLUDE" ? "border-rose-300 bg-white text-rose-700" : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white"}`}
+                    onClick={() => selectLateFeeMode("INCLUDE")}
+                  >
+                    {selectedOutstanding === 0 ? "Pagar multa" : "Parcela + multa"}
+                  </button>
+                  {selectedOutstanding > 0 ? (
+                    <button
+                      type="button"
+                      aria-pressed={lateFeeMode === "DEFER"}
+                      className={`min-h-9 rounded-lg border px-2 py-2 text-[10.5px] font-bold transition ${lateFeeMode === "DEFER" ? "border-amber-300 bg-white text-amber-700" : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white"}`}
+                      onClick={() => selectLateFeeMode("DEFER")}
+                    >
+                      Só a parcela
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-pressed={lateFeeMode === "WAIVE"}
+                    className={`min-h-9 rounded-lg border px-2 py-2 text-[10.5px] font-bold transition ${lateFeeMode === "WAIVE" ? "border-emerald-300 bg-white text-emerald-700" : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white"}`}
+                    onClick={() => selectLateFeeMode("WAIVE")}
+                  >
+                    Remover multa
+                  </button>
+                </div>
               </div>
             </div>
           ) : null}
@@ -384,13 +406,15 @@ export function PaymentModal({
               </Select>
             </Field>
           </div>
-          <div className={fieldSpanClass}>
-            <ReceiptUploadField
-              label="Comprovante do pagamento"
-              file={receiptFile}
-              onChange={setReceiptFile}
-            />
-          </div>
+          {Number(amount) > 0 ? (
+            <div className={fieldSpanClass}>
+              <ReceiptUploadField
+                label="Comprovante do pagamento"
+                file={receiptFile}
+                onChange={setReceiptFile}
+              />
+            </div>
+          ) : null}
           <div className={fieldSpanClass}>
             <Field label="Observações" hint="Opcional">
               <Textarea
@@ -677,8 +701,9 @@ export function CollectionsPage({
                 </div>
                 {item.lateFee > 0 ? (
                   <span className="danger-text mt-[5px] text-[10.5px] leading-snug text-rose-500">
-                    {item.daysOverdue} dia{item.daysOverdue === 1 ? "" : "s"} ·
-                    juros {money(item.lateFee)}
+                    {item.outstanding === 0 && item.basePaidAt
+                      ? `Parcela paga em ${date(item.basePaidAt)} · multa pendente ${money(item.lateFee)} (congelada)`
+                      : `${item.daysOverdue} dia${item.daysOverdue === 1 ? "" : "s"} · multa ${money(item.lateFee)}`}
                   </span>
                 ) : item.paidAmount > 0 ? (
                   <span className="mt-[5px] text-[10.5px] leading-snug text-[#918c98]">
@@ -695,7 +720,9 @@ export function CollectionsPage({
                 </strong>
                 {item.lateFee > 0 ? (
                   <small className="col-start-1 text-[9px] text-[#a19ca6] min-[641px]:mt-[3px] min-[641px]:text-right">
-                    Parcela {money(item.outstanding)} + juros
+                    {item.outstanding > 0
+                      ? `Parcela ${money(item.outstanding)} + multa`
+                      : "Somente multa pendente"}
                   </small>
                 ) : item.paidAmount > 0 ? (
                   <small className="col-start-1 text-[9px] text-[#a19ca6] min-[641px]:mt-[3px] min-[641px]:text-right">

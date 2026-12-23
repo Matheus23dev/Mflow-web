@@ -5,6 +5,7 @@ import {
   BarChart3,
   CalendarRange,
   CircleDollarSign,
+  Clock3,
   HandCoins,
   Share2,
   Target,
@@ -266,6 +267,14 @@ export function ReportsPage({ refreshKey }: { refreshKey: number }) {
                 </span>
                 <strong className="text-xs">
                   {money(data.metrics.interestReceived)}
+                </strong>
+              </div>
+              <div className="profit-row mx-[18px] flex items-center justify-between border-t border-[#eeeaf2] px-[3px] py-[11px] min-[861px]:py-2">
+                <span className="flex items-center gap-[7px] text-[11px] text-[#8d8995]">
+                  <Clock3 size={17} /> Multas recebidas
+                </span>
+                <strong className="text-xs">
+                  {money(data.metrics.lateFeesReceived)}
                 </strong>
               </div>
               <div className="profit-row mx-[18px] flex items-center justify-between border-t border-[#eeeaf2] px-[3px] py-[11px] min-[861px]:py-2">

@@ -74,6 +74,9 @@ export type Charge = {
   amount?: string;
   interestAmount?: string;
   paidAmount: string;
+  lateFeeBalance?: string;
+  basePaidAt?: string | null;
+  paidAt?: string | null;
   status: ChargeStatus;
 };
 
@@ -109,6 +112,7 @@ export type Loan = {
     nextDue?: string | null;
     overdueCount: number;
     lateFees: number;
+    lateFeesPaid: number;
   };
 };
 
@@ -119,6 +123,7 @@ export type CollectionItem = {
   type: LoanType;
   label: string;
   dueDate: string;
+  basePaidAt?: string | null;
   originalAmount: number;
   paidAmount: number;
   outstanding: number;
@@ -136,6 +141,7 @@ export type Payment = {
   type: "INSTALLMENT" | "INTEREST" | "PRINCIPAL" | "PAYOFF" | "RENEWAL_ENTRY";
   amount: string;
   lateFeeAmount?: string;
+  lateFeeWaivedAmount?: string;
   paymentDate: string;
   paymentMethod: "PIX" | "CASH" | "TRANSFER" | "OTHER";
   notes?: string | null;
@@ -216,6 +222,7 @@ export type ReportData = {
     totalLent: number;
     totalReceived: number;
     interestReceived: number;
+    lateFeesReceived: number;
     capitalRecovered: number;
     openBalance: number;
     overdue: number;

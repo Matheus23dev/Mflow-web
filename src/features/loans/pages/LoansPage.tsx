@@ -17,8 +17,8 @@ import {
 import { chargeValues } from "@/shared/lib/charges";
 import { date, formatPhone, money, todayInput } from "@/shared/lib/format";
 import {
+  chargePaymentDetails,
   paymentMethodSummary,
-  paymentsForCharge,
   pixReceiptsForPayments,
 } from "@/shared/lib/payments";
 import type { Customer, Loan, LoanStatus, LoanType } from "@/shared/types";
@@ -1301,7 +1301,7 @@ export function LoansPage({
                         </p>
                       </div>
                     ) : null}
-                    <div className="loan-detail-stats mb-4 grid min-w-0 grid-cols-2 gap-2 min-[641px]:grid-cols-4 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:rounded-[10px] [&>div]:bg-white [&>div]:px-3 [&>div]:py-2.5 [&_span]:text-[10px] [&_span]:text-[#9995a1] [&_strong]:mt-1 [&_strong]:break-words [&_strong]:text-xs">
+                    <div className="loan-detail-stats mb-4 grid min-w-0 grid-cols-2 gap-2 min-[641px]:grid-cols-4 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:rounded-[10px] [&>div]:bg-white [&>div]:px-3 [&>div]:py-2.5 [&_small]:mt-1 [&_small]:text-[9px] [&_small]:text-emerald-600 [&_span]:text-[10px] [&_span]:text-[#9995a1] [&_strong]:mt-1 [&_strong]:break-words [&_strong]:text-xs">
                       <div>
                         <span>Valor principal</span>
                         <strong>{money(loan.principalAmount)}</strong>
@@ -1311,8 +1311,13 @@ export function LoansPage({
                         <strong>{money(loan.summary.received)}</strong>
                       </div>
                       <div>
-                        <span>Multas acumuladas</span>
-                        <strong>{money(loan.summary.lateFees)}</strong>
+                        <span>Multa por atraso</span>
+                        <strong>
+                          {money(loan.summary.lateFees)} pendente
+                        </strong>
+                        <small>
+                          {money(loan.summary.lateFeesPaid)} já pago
+                        </small>
                       </div>
                       <div>
                         <span>Andamento</span>
@@ -1373,7 +1378,11 @@ export function LoansPage({
                       {charges.slice(0, 12).map((charge) => {
                         const values = chargeValues(charge, loan.lateFeePerDay);
                         const hasLateFee = values.lateFee > 0;
-                        const chargePayments = paymentsForCharge(loan, charge);
+                        const paymentDetails = chargePaymentDetails(
+                          loan,
+                          charge,
+                        );
+                        const chargePayments = paymentDetails.payments;
                         const paymentMethod =
                           paymentMethodSummary(chargePayments);
                         const pixReceipts = pixReceiptsForPayments(
@@ -1396,24 +1405,48 @@ export function LoansPage({
                             <div className="flex min-w-0 flex-col">
                               <strong className="overflow-hidden text-xs text-ellipsis whitespace-nowrap">
                                 {money(
-                                  charge.status === "REFINANCED"
+                                  charge.status === "PAID"
+                                    ? paymentDetails.totalPaid
+                                    : charge.status === "REFINANCED"
                                     ? values.outstanding
-                                    : hasLateFee
-                                    ? values.updatedAmount
-                                    : charge.amount || charge.interestAmount,
+                                    : values.updatedAmount,
                                 )}
                               </strong>
                               <small className="mt-1 text-[9.5px] text-[#9995a1]">
-                                {date(charge.dueDate)}
+                                {charge.status === "PAID"
+                                  ? `Total pago · venceu em ${date(charge.dueDate)}`
+                                  : `Vence em ${date(charge.dueDate)}`}
                               </small>
+                              {paymentDetails.basePaidAt ? (
+                                <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-emerald-700">
+                                  Valor da parcela pago em{" "}
+                                  {date(paymentDetails.basePaidAt)}
+                                </small>
+                              ) : null}
                               {values.paid > 0 ? (
                                 <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-slate-500">
                                   {charge.status === "REFINANCED"
                                     ? "Recebido antes da renovação"
+                                    : values.outstanding === 0 && hasLateFee
+                                      ? "Parcela paga"
                                     : charge.status === "PARTIAL"
                                       ? "Parcial"
                                       : "Pago"}{" "}
                                   via {paymentMethod || "forma não informada"}
+                                </small>
+                              ) : null}
+                              {paymentDetails.lateFeePaid > 0 ? (
+                                <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-rose-600">
+                                  Multa paga: {money(paymentDetails.lateFeePaid)}
+                                  {paymentDetails.settledAt
+                                    ? ` em ${date(paymentDetails.settledAt)}`
+                                    : ""}
+                                </small>
+                              ) : null}
+                              {paymentDetails.lateFeeWaived > 0 ? (
+                                <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-emerald-600">
+                                  Multa removida:{" "}
+                                  {money(paymentDetails.lateFeeWaived)}
                                 </small>
                               ) : null}
                               {charge.status === "REFINANCED" ? (
@@ -1423,8 +1456,9 @@ export function LoansPage({
                               ) : null}
                               {hasLateFee ? (
                                 <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-rose-600">
-                                  +{money(values.lateFee)} juros (
-                                  {values.overdue}d)
+                                  {values.outstanding === 0
+                                    ? `Multa pendente: ${money(values.lateFee)} (congelada)`
+                                    : `Multa atual: ${money(values.lateFee)} (${values.overdue}d)`}
                                 </small>
                               ) : null}
                             </div>
