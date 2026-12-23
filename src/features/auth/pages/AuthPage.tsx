@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { ArrowRight, Check, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Sparkles } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowRight, Check, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, ShieldCheck, Sparkles } from "lucide-react";
 import type { AuthSession } from "@/shared/types";
 import { Button } from "@/shared/ui";
 import { authService } from "../services/auth.service";
@@ -10,12 +10,24 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: (session: AuthS
   const [mode, setMode] = useState<"login" | "register">("login");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [waitElapsed, setWaitElapsed] = useState(0);
   const [error, setError] = useState("");
   const { needsSetup } = useAuthSetup();
   const activeMode = needsSetup ? "register" : mode;
 
+  useEffect(() => {
+    if (!loading) return;
+
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setWaitElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setWaitElapsed(0);
     setLoading(true);
     setError("");
     const data = new FormData(event.currentTarget);
@@ -74,6 +86,19 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: (session: AuthS
               <div className="auth-input flex h-11 items-center gap-2.5 rounded-[9px] border border-[#dfdce5] bg-white px-3 text-[#9c97a3] transition focus-within:border-violet-400 focus-within:ring-4 focus-within:ring-violet-100"><LockKeyhole className="shrink-0" size={18} /><input className="min-w-0 flex-1 border-0 bg-transparent text-[16px] text-[#302c37] outline-none placeholder:text-[#b1adb6] min-[641px]:text-[10.5px]" name="password" type={showPassword ? "text" : "password"} required minLength={6} placeholder="Mínimo de 6 caracteres" autoComplete={activeMode === "login" ? "current-password" : "new-password"} /><button className="grid shrink-0 place-items-center border-0 bg-transparent p-0 text-[#9995a0]" type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
             </label>
             {error ? <div className="auth-error rounded-lg border border-rose-200 bg-rose-50 px-[11px] py-[9px] text-[11px] leading-relaxed text-rose-700">{error}</div> : null}
+            {loading && waitElapsed >= 3 ? (
+              <div className="flex items-start gap-2.5 rounded-lg border border-violet-100 bg-violet-50 px-3 py-2.5 text-violet-700" role="status" aria-live="polite">
+                <LoaderCircle className="mt-0.5 shrink-0 animate-spin" size={16} />
+                <div className="flex min-w-0 flex-col gap-0.5 text-[10.5px] leading-relaxed">
+                  <strong>Conectando à API…</strong>
+                  {waitElapsed < 60 ? (
+                    <span>Tempo estimado para acordar: {Math.floor((60 - waitElapsed) / 60).toString().padStart(2, "0")}:{((60 - waitElapsed) % 60).toString().padStart(2, "0")}.</span>
+                  ) : (
+                    <span>A API ainda está iniciando. O tempo pode variar; aguarde a conexão.</span>
+                  )}
+                </div>
+              </div>
+            ) : null}
             <Button loading={loading} className="auth-submit mt-[5px] min-h-11 w-full" type="submit">{activeMode === "login" ? "Entrar no sistema" : "Criar conta"}<ArrowRight size={18} /></Button>
           </form>
           {needsSetup || mode === "register" ? <p className="auth-switch mb-0 mt-[22px] text-center text-[9.5px] text-[#928d99]">
