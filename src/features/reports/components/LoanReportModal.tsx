@@ -105,13 +105,9 @@ function reportText(loan: Loan) {
         details.lateFeePaid > 0
           ? ` · multa paga ${money(details.lateFeePaid)}`
           : "";
-      const waivedFee =
-        details.lateFeeWaived > 0
-          ? ` · multa removida ${money(details.lateFeeWaived)}`
-          : "";
       const amount =
         charge.status === "PAID" ? details.totalPaid : values.updatedAmount;
-      return `${label}: ${money(amount)} · vencimento ${date(charge.dueDate)} — ${chargeStatus[charge.status]}${paidWith}${renewed}${pendingFee}${paidFee}${waivedFee}`;
+      return `${label}: ${money(amount)} · vencimento ${date(charge.dueDate)} — ${chargeStatus[charge.status]}${paidWith}${renewed}${pendingFee}${paidFee}`;
     }),
     ...(charges.length > 20
       ? [`... e mais ${charges.length - 20} cobranças no relatório completo.`]
@@ -396,34 +392,30 @@ export function LoanReportModal({
                     <span className="text-[9.5px] text-slate-400">
                       {date(charge.dueDate)}
                     </span>
-                    <strong className="mt-0.5 overflow-hidden text-xs text-slate-800 text-ellipsis whitespace-nowrap">
-                      {money(
-                        charge.status === "PAID"
-                          ? paymentDetails.totalPaid
-                          : values.updatedAmount,
-                      )}
-                    </strong>
+                    {values.paid > 0 ? (
+                      <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                        <strong className="text-xs text-slate-800">
+                          {charge.status === "REFINANCED"
+                            ? "Recebido"
+                            : "Pago"}{" "}
+                          {money(paymentDetails.totalPaid)}
+                        </strong>
+                        <small className="text-[8.5px] text-slate-500">
+                          via {paymentMethod || "forma não informada"}
+                        </small>
+                      </div>
+                    ) : (
+                      <strong className="mt-0.5 overflow-hidden text-xs text-slate-800 text-ellipsis whitespace-nowrap">
+                        {money(
+                          charge.status === "REFINANCED"
+                            ? values.outstanding
+                            : values.updatedAmount,
+                        )}
+                      </strong>
+                    )}
                     {paymentDetails.basePaidAt ? (
                       <small className="mt-0.5 text-[8.5px] font-semibold text-emerald-700">
-                        Parcela paga em {date(paymentDetails.basePaidAt)}
-                      </small>
-                    ) : null}
-                    {values.paid > 0 ? (
-                      <small className="mt-0.5 text-[8.5px] text-slate-400">
-                        Pago: {money(values.paid)}
-                      </small>
-                    ) : null}
-                    {values.paid > 0 ? (
-                      <small className="mt-0.5 break-words text-[8.5px] font-semibold text-slate-500">
-                        {charge.status === "REFINANCED"
-                          ? "Recebido antes da renovação"
-                          : values.outstanding === 0 && values.lateFee > 0
-                            ? "Parcela paga"
-                          : charge.status === "PARTIAL"
-                            ? "Parcial"
-                            : "Pago"}{" "}
-                        via{" "}
-                        {paymentMethod || "forma não informada"}
+                        Pagamento registrado em {date(paymentDetails.basePaidAt)}
                       </small>
                     ) : null}
                     {charge.status === "REFINANCED" ? (
@@ -437,11 +429,6 @@ export function LoanReportModal({
                         {paymentDetails.settledAt
                           ? ` em ${date(paymentDetails.settledAt)}`
                           : ""}
-                      </small>
-                    ) : null}
-                    {paymentDetails.lateFeeWaived > 0 ? (
-                      <small className="mt-0.5 break-words text-[8.5px] font-semibold text-emerald-600">
-                        Multa removida: {money(paymentDetails.lateFeeWaived)}
                       </small>
                     ) : null}
                     {values.lateFee > 0 ? (

@@ -166,7 +166,6 @@ function chargeInfo(loan: Loan, charge: Charge) {
   if (method) parts.push(`via ${method}`);
   if (receipt) parts.push("comprovante Pix salvo");
   if (paymentDetails.lateFeePaid > 0) parts.push(`multa paga ${money(paymentDetails.lateFeePaid)}`);
-  if (paymentDetails.lateFeeWaived > 0) parts.push(`multa removida ${money(paymentDetails.lateFeeWaived)}`);
   if (values.lateFee > 0) parts.push(`multa pendente ${money(values.lateFee)}${values.outstanding === 0 ? " congelada" : ""}`);
   const displayAmount = charge.status === "PAID" ? paymentDetails.totalPaid : values.updatedAmount;
   return { displayAmount, details: parts.join(" | ") };

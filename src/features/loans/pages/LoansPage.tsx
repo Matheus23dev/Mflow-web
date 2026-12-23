@@ -1448,38 +1448,38 @@ export function LoansPage({
                                 : charge.referenceMonth}
                             </span>
                             <div className="flex min-w-0 flex-col">
-                              <strong className="overflow-hidden text-xs text-ellipsis whitespace-nowrap">
-                                {money(
-                                  charge.status === "PAID"
-                                    ? paymentDetails.totalPaid
-                                    : charge.status === "REFINANCED"
-                                    ? values.outstanding
-                                    : values.updatedAmount,
-                                )}
-                              </strong>
+                              {values.paid > 0 ? (
+                                <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                                  <strong className="text-xs">
+                                    {charge.status === "REFINANCED"
+                                      ? "Recebido"
+                                      : "Pago"}{" "}
+                                    {money(paymentDetails.totalPaid)}
+                                  </strong>
+                                  <small className="text-[9px] text-[#8f8997]">
+                                    via {paymentMethod || "forma não informada"}
+                                  </small>
+                                </div>
+                              ) : (
+                                <strong className="overflow-hidden text-xs text-ellipsis whitespace-nowrap">
+                                  {money(
+                                    charge.status === "REFINANCED"
+                                      ? values.outstanding
+                                      : values.updatedAmount,
+                                  )}
+                                </strong>
+                              )}
                               <small className="mt-1 text-[9.5px] text-[#9995a1]">
                                 {charge.status === "PAID"
-                                  ? `Total pago · venceu em ${date(charge.dueDate)}`
+                                  ? `Venceu em ${date(charge.dueDate)}`
                                   : chargeDueToday
                                     ? `Vence hoje · ${date(charge.dueDate)}`
                                   : `Vence em ${date(charge.dueDate)}`}
                               </small>
                               {paymentDetails.basePaidAt ? (
                                 <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-emerald-700">
-                                  Valor da parcela pago em{" "}
+                                  Pagamento registrado em{" "}
                                   {date(paymentDetails.basePaidAt)}
-                                </small>
-                              ) : null}
-                              {values.paid > 0 ? (
-                                <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-slate-500">
-                                  {charge.status === "REFINANCED"
-                                    ? "Recebido antes da renovação"
-                                    : values.outstanding === 0 && hasLateFee
-                                      ? "Parcela paga"
-                                    : charge.status === "PARTIAL"
-                                      ? "Parcial"
-                                      : "Pago"}{" "}
-                                  via {paymentMethod || "forma não informada"}
                                 </small>
                               ) : null}
                               {charge.status === "REFINANCED" ? (
@@ -1493,12 +1493,6 @@ export function LoansPage({
                                   {paymentDetails.settledAt
                                     ? ` em ${date(paymentDetails.settledAt)}`
                                     : ""}
-                                </small>
-                              ) : null}
-                              {paymentDetails.lateFeeWaived > 0 ? (
-                                <small className="mt-1 break-words text-[9px] font-semibold leading-snug text-emerald-600">
-                                  Multa removida:{" "}
-                                  {money(paymentDetails.lateFeeWaived)}
                                 </small>
                               ) : null}
                               {hasLateFee ? (
